@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lista del mandado</title>
-<meta name="claude:search" content="Lista del mandado de frutas, verduras, hierbas y semillas donde sólo se escribe la cantidad de cada producto. Al terminar, un botón arma el mensaje con lo que lleva cantidad y lo manda por WhatsApp o lo copia. Parecido a una lista de súper o lista de compras.">
+<meta name="claude:search" content="Lista del mandado de frutas, verduras, hierbas, semillas y básicos donde sólo se escribe la cantidad de cada producto. Al terminar, un botón arma el mensaje con lo que lleva cantidad y lo manda por WhatsApp o lo copia. Parecido a una lista de súper o lista de compras.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -39,6 +39,16 @@ footer div{display:flex;gap:10px;flex-wrap:wrap}
 .msg{color:#fff;width:100%;font-size:14px;min-height:1.2em;margin:0}
 .add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin-top:22px}
 .add button{background:var(--soft);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:0 16px;font:600 16px Inter,sans-serif;min-height:44px;cursor:pointer}
+.voz{background:var(--soft);padding:14px 16px;border-bottom:1px solid var(--line)}
+.voz>div{max-width:760px;margin:0 auto}
+.voz textarea{display:block;width:100%;margin:8px 0;font:16px Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:10px 12px}
+.vb{display:flex;gap:10px;flex-wrap:wrap}
+.vb button{flex:1 1 140px;min-height:46px;border-radius:12px;border:0;font:600 16px Inter,sans-serif;cursor:pointer;background:var(--band);color:#fff}
+#hablar{background:var(--acc)}
+#hablar.on{animation:pul 1s infinite}
+@keyframes pul{50%{opacity:.6}}
+@media(prefers-reduced-motion:reduce){#hablar.on{animation:none;outline:3px solid var(--acc)}}
+#vmsg{margin:8px 0 0;font-size:14px;color:var(--mut)}
 .x{background:none;border:0;color:var(--acc);font-size:14px;cursor:pointer;padding:0 0 0 6px}
 </style>
 </head>
@@ -51,6 +61,12 @@ footer div{display:flex;gap:10px;flex-wrap:wrap}
 <input id="q" type="search" placeholder="Buscar producto" aria-label="Buscar producto">
 <span class="cnt" id="cnt">0 con cantidad</span>
 </div></div>
+<section class="voz"><div>
+<label for="dicta"><b>Llenar por voz</b> · toca «Hablar» (o el micrófono del teclado) y di, por ejemplo: «dos kilos de papa, un litro de leche, 30 tortillas».</label>
+<textarea id="dicta" rows="3" placeholder="dos kilos de papa, un litro de leche, 30 tortillas"></textarea>
+<div class="vb"><button type="button" id="hablar">Hablar</button><button type="button" id="llenar">Llenar la lista</button></div>
+<p id="vmsg" aria-live="polite"></p>
+</div></section>
 <main id="list"></main>
 <footer><div>
 <a class="btn wa" id="wa" href="https://wa.me/" target="_blank" rel="noopener">Mandar por WhatsApp</a>
@@ -64,7 +80,8 @@ const GRUPOS = [
   ['Frutas', ['Guayaba','Mandarina','Fresas','Zarzamora','Frambuesa','Uva verde sin semilla','Mango ataulfo','Durazno','Plátano','Plátano macho','Kiwi','Manzana','Naranja','Piña','Limón agrio','Aguacate']],
   ['Verduras', ['Jitomate','Tomate','Lechuga','Espinaca','Zanahoria','Pepino','Col blanca','Col morada','Elotes','Pimiento naranja','Pimiento rojo','Calabacita','Champiñones','Papa','Papitas cambray','Poro','Coliflor','Brócoli','Poblano','Serrano','Cebolla blanca','Cebolla morada','Cebolla de cambray','Cebollín','Ajo','Rábano','Apio','Jengibre','Germinados de soya']],
   ['Hierbas', ['Cilantro','Perejil','Hinojo']],
-  ['Semillas y especias', ['Chía','Quinoa','Cacahuate','Pimienta blanca']]
+  ['Semillas y especias', ['Chía','Quinoa','Cacahuate','Pimienta blanca']],
+  ['Básicos', ['Huevo','Leche','Tortillas']]
 ];
 const KEY = 'mandado-v1';
 let st = {cant:{}, extra:[]};
@@ -152,6 +169,59 @@ $('clear').addEventListener('click', () => {
   $('clear').dataset.ok=''; $('clear').textContent='Borrar cantidades';
   $('msg').innerHTML = 'Cantidades borradas. <button class="x" id="undo" type="button" style="color:#fff;text-decoration:underline">Deshacer</button>';
   $('undo').addEventListener('click', () => { st.cant = respaldo; guardar(); pintar(); $('msg').textContent=''; });
+});
+
+const nor = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
+function buscar(trozo){
+  const t = nor(trozo), items = grupos().flatMap(g => g[1]);
+  let mejor = null;
+  for (const n of items){
+    const k = nor(n);
+    let i = t.indexOf(k), largo = k.length;
+    if (i < 0){
+      const p = k.split(' ')[0];
+      if (p.length < 3) continue;
+      const m = t.match(new RegExp('\\b' + p + '(s|es)?\\b'));
+      if (!m) continue;
+      i = m.index; largo = m[0].length - 1000;
+    }
+    if (!mejor || largo > mejor.largo) mejor = {n, i, largo, fin: i + Math.max(largo, 0)};
+  }
+  if (!mejor) return null;
+  if (mejor.largo < 0){
+    const r = t.slice(mejor.i).match(/^\S+/); mejor.fin = mejor.i + r[0].length;
+  } else {
+    const r = t.slice(mejor.fin).match(/^\S*/); mejor.fin += r[0].length;
+  }
+  let antes = t.slice(0, mejor.i).replace(/\s+de\s*$/,'').trim();
+  let despues = t.slice(mejor.fin).replace(/^\s*de\s+/,'').trim();
+  return {n: mejor.n, q: antes || despues || '1'};
+}
+function llenarVoz(){
+  const txt = $('dicta').value;
+  const trozos = txt.split(/[,;\n]+|\.(?!\d)|\s+y\s+(?!medio)|\s+también\s+|\s+tambien\s+/i).map(s => s.trim()).filter(Boolean);
+  const ok = [], no = [];
+  for (const tr of trozos){
+    const r = buscar(tr);
+    if (r){ st.cant[r.n] = r.q; ok.push(`${r.n}: ${r.q}`); } else no.push(tr);
+  }
+  guardar(); pintar();
+  $('vmsg').textContent = (ok.length ? `Llené ${ok.length}: ${ok.join(' · ')}.` : 'No reconocí ningún producto.') + (no.length ? ` No reconocí: «${no.join('», «')}» (agrégalo abajo con «Agregar otro producto»).` : '');
+  if (ok.length) $('dicta').value = '';
+}
+$('llenar').addEventListener('click', llenarVoz);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+$('hablar').addEventListener('click', () => {
+  if (!SR){ $('vmsg').textContent = 'Este navegador no escucha directo: toca el cuadro y usa el micrófono del teclado.'; $('dicta').focus(); return; }
+  if (rec){ rec.stop(); return; }
+  try {
+    rec = new SR(); rec.lang = 'es-MX'; rec.interimResults = false; rec.continuous = false;
+    rec.onresult = e => { const s = Array.from(e.results).map(r => r[0].transcript).join(' '); $('dicta').value = ($('dicta').value + ', ' + s).replace(/^,\s*/,''); llenarVoz(); };
+    rec.onerror = e => { $('vmsg').textContent = e.error === 'not-allowed' ? 'Sin permiso de micrófono: usa el micrófono del teclado.' : 'No se oyó bien; intenta otra vez.'; };
+    rec.onend = () => { rec = null; $('hablar').classList.remove('on'); $('hablar').textContent = 'Hablar'; };
+    rec.start(); $('hablar').classList.add('on'); $('hablar').textContent = 'Escuchando… (toca para parar)';
+  } catch(e){ rec = null; $('vmsg').textContent = 'No se pudo usar el micrófono: usa el del teclado.'; }
 });
 
 function start(d){
