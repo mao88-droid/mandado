@@ -127,7 +127,7 @@ function actualizar(){
 
 function filtrar(){
   const q = $('q').value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
-  document.querySelectorAll('section').forEach(s => {
+  document.querySelectorAll('#list section').forEach(s => {
     let vis = 0;
     s.querySelectorAll('.row').forEach(r => {
       const ok = !q || r.dataset.n.normalize('NFD').replace(/[̀-ͯ]/g,'').includes(q);
