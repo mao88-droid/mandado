@@ -216,10 +216,29 @@ $('hablar').addEventListener('click', () => {
   if (!SR){ $('vmsg').textContent = 'Este navegador no escucha directo: toca el cuadro y usa el micrófono del teclado.'; $('dicta').focus(); return; }
   if (rec){ rec.stop(); return; }
   try {
-    rec = new SR(); rec.lang = 'es-MX'; rec.interimResults = false; rec.continuous = false;
-    rec.onresult = e => { const s = Array.from(e.results).map(r => r[0].transcript).join(' '); $('dicta').value = ($('dicta').value + ', ' + s).replace(/^,\s*/,''); llenarVoz(); };
-    rec.onerror = e => { $('vmsg').textContent = e.error === 'not-allowed' ? 'Sin permiso de micrófono: usa el micrófono del teclado.' : 'No se oyó bien; intenta otra vez.'; };
-    rec.onend = () => { rec = null; $('hablar').classList.remove('on'); $('hablar').textContent = 'Hablar'; };
+    const base = $('dicta').value.trim();
+    let final = '', oido = false;
+    rec = new SR(); rec.lang = 'es-MX'; rec.interimResults = true; rec.continuous = true;
+    rec.onresult = e => {
+      let parcial = ''; final = '';
+      for (const r of e.results) { if (r.isFinal) final += r[0].transcript + ' '; else parcial += r[0].transcript + ' '; }
+      oido = true;
+      $('dicta').value = [base, (final + parcial).trim()].filter(Boolean).join(', ');
+      $('vmsg').textContent = 'Te escucho… toca «Escuchando» para terminar.';
+    };
+    const MSG = {
+      'no-speech': 'No oí nada. Toca «Hablar» y empieza a hablar enseguida, cerca del teléfono.',
+      'audio-capture': 'No encontré micrófono en este aparato.',
+      'not-allowed': 'El navegador no tiene permiso de micrófono. En iPhone/iPad: Ajustes › Safari › Micrófono › Permitir. O usa el micrófono del teclado.',
+      'service-not-allowed': 'Este teléfono no deja usar la voz en páginas web (en iPhone/iPad hay que tener Siri y Dictado activados en Ajustes). Usa el micrófono del teclado: toca el cuadro y el micrófono del teclado.',
+      'network': 'No hubo conexión con el servicio de voz. Revisa internet o usa el micrófono del teclado.',
+      'language-not-supported': 'El teléfono no reconoce español aquí. Usa el micrófono del teclado.'
+    };
+    rec.onerror = e => { if (e.error === 'aborted') return; $('vmsg').textContent = (MSG[e.error] || 'No funcionó la voz') + ` (código: ${e.error})`; };
+    rec.onend = () => {
+      rec = null; $('hablar').classList.remove('on'); $('hablar').textContent = 'Hablar';
+      if (oido && $('dicta').value.trim()) llenarVoz();
+    };
     rec.start(); $('hablar').classList.add('on'); $('hablar').textContent = 'Escuchando… (toca para parar)';
   } catch(e){ rec = null; $('vmsg').textContent = 'No se pudo usar el micrófono: usa el del teclado.'; }
 });
