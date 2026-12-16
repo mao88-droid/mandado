@@ -77,6 +77,7 @@ footer div{display:flex;gap:10px;flex-wrap:wrap}
 <main id="list"></main>
 <footer><div>
 <a class="btn wa" id="wa" href="https://wa.me/" target="_blank" rel="noopener">Mandar por WhatsApp</a>
+<button class="btn wa" id="wab" type="button">WhatsApp Business</button>
 <button class="btn sec" id="copy" type="button">Copiar texto</button>
 <button class="btn sec" id="clear" type="button">Borrar cantidades</button>
 <p class="msg" id="msg" aria-live="polite"></p>
@@ -223,7 +224,56 @@ function hallar(t){
   return ok.sort((a,b) => a.i - b.i);
 }
 const limpiaQ2 = s => s.replace(/^[\s,.;:]*(?:(?:y|e|tambien|ademas)\s+)*/,'').replace(/(?:\s+(?:de|del|de la|de los|y|e|tambien))+[\s,.;:]*$/,'').replace(/[\s,.;:]+$/,'').trim();
+// Pasa la cantidad dicha a número y medida: «medio kilo» → 1/2 kg, «ocho» → 8 pzas.
+const NUM = {un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,veintiun:21,veintiuno:21,veintiuna:21,veintidos:22,veintitres:23,veinticuatro:24,veinticinco:25,veintiseis:26,veintisiete:27,veintiocho:28,veintinueve:29,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90,cien:100,ciento:100,doscientos:200,doscientas:200,trescientos:300,trescientas:300,cuatrocientos:400,cuatrocientas:400,quinientos:500,quinientas:500,setecientos:700,setecientas:700,mil:1000};
+const UNI = {kilo:'kg',kilos:'kg',kilogramo:'kg',kilogramos:'kg',kg:'kg',kgs:'kg',gramo:'g',gramos:'g',gr:'g',grs:'g',g:'g',litro:'L',litros:'L',l:'L',lt:'L',lts:'L',
+  pieza:'pza',piezas:'pza',pza:'pza',pzas:'pza',pz:'pza',pzs:'pza',docena:'docena',docenas:'docena',
+  manojo:'manojo',manojos:'manojo',manojito:'manojito',manojitos:'manojito',caja:'caja',cajas:'caja',cajita:'cajita',cajitas:'cajita',
+  bolsa:'bolsa',bolsas:'bolsa',bolsita:'bolsita',bolsitas:'bolsita',paquete:'paquete',paquetes:'paquete',cabeza:'cabeza',cabezas:'cabeza',
+  mano:'mano',manos:'mano',racimo:'racimo',racimos:'racimo',charola:'charola',charolas:'charola',lata:'lata',latas:'lata',botella:'botella',botellas:'botella',sobre:'sobre',sobres:'sobre'};
+const PLU = {pza:'pzas',manojo:'manojos',manojito:'manojitos',caja:'cajas',cajita:'cajitas',bolsa:'bolsas',bolsita:'bolsitas',paquete:'paquetes',cabeza:'cabezas',mano:'manos',racimo:'racimos',charola:'charolas',lata:'latas',botella:'botellas',sobre:'sobres'};
+function fmtNum(v){
+  const e = Math.floor(v + 1e-9), f = Math.round((v - e) * 100) / 100;
+  const fr = {0.25:'1/4',0.5:'1/2',0.75:'3/4'}[f];
+  if (!f) return String(e);
+  if (fr) return e ? `${e} ${fr}` : fr;
+  return String(Math.round(v * 100) / 100);
+}
+function cantidadNum(q){
+  const toks = nor(q).replace(/(\d)\s*(kg|kgs|g|gr|grs|l|lt|lts|pzs?|pzas?)\b/g, '$1 $2').split(/[\s,]+/).filter(Boolean);
+  let val = null, unit = null; const extra = [];
+  for (let i = 0; i < toks.length; i++){
+    const t = toks[i];
+    if (/^\d+([.,]\d+)?$/.test(t)) { const n = parseFloat(t.replace(',','.')); val = val == null ? n : val + n; continue; }
+    if (/^\d+\/\d+$/.test(t)) { const [a,b] = t.split('/').map(Number); val = (val || 0) + a / b; continue; }
+    if (t === 'medio' || t === 'media') { val = val == null ? 0.5 : val + 0.5; continue; }
+    if (t === 'cuarto' || t === 'cuartos') { val = (val == null ? 1 : val) * 0.25; if (!unit) unit = 'kg'; continue; }
+    if (t in NUM) {
+      const n = NUM[t];
+      if (val == null) val = n;
+      else if (n === 1000) val = val * 1000;
+      else if ((val >= 100 && n < 100) || (val >= 20 && val % 10 === 0 && n < 10)) val += n;
+      else val = n;
+      continue;
+    }
+    if (['y','de','del','la','el','los','las','e'].includes(t)) continue;
+    if (t in UNI) { if (!unit) unit = UNI[t]; if (val == null) val = 1; continue; }
+    extra.push(t);
+  }
+  if (val == null) return q.trim() || '1 pza';
+  if (unit === 'docena') { val *= 12; unit = 'pza'; }
+  if (!unit) unit = val < 1 ? 'kg' : 'pza';
+  const u = (val > 1 && PLU[unit]) ? PLU[unit] : unit;
+  return `${fmtNum(val)} ${u}` + (extra.length ? ' ' + extra.join(' ') : '');
+}
 function leer(txt){
+  const partes = txt.split(/[,;\n]+|\.(?!\d)/).map(s => s.trim()).filter(Boolean);
+  const ok = [], resto = [];
+  for (const p of partes){ const r = leer1(p); ok.push(...r.ok); if (r.resto) resto.push(r.resto); }
+  const vistos = new Set();
+  return {ok: ok.reverse().filter(x => !vistos.has(x.n) && vistos.add(x.n)).reverse(), resto: resto.join(', ')};
+}
+function leer1(txt){
   const t = nor(txt).replace(/[¿?¡!]/g,' ');
   const hs = hallar(t);
   if (!hs.length) return {ok: [], resto: t.trim()};
@@ -233,12 +283,12 @@ function leer(txt){
     let q;
     if (productoPrimero) q = limpiaQ2(t.slice(h.fin, j + 1 < hs.length ? hs[j+1].i : t.length)).replace(/^de\s+/,'');
     else q = limpiaQ2(t.slice(j ? hs[j-1].fin : 0, h.i));
-    return {n: h.n, q: q || '1'};
+    return {n: h.n, q: cantidadNum(q || 'una')};
   }), resto: ''};
 }
 function llenarVoz(){
   const r = leer($('dicta').value);
-  const ok = [], no = r.resto ? [r.resto] : [];
+  const ok = [], no = r.resto ? r.resto.split(', ') : [];
   for (const x of r.ok){ st.cant[x.n] = x.q; ok.push(`${x.n}: ${x.q}`); }
   guardar(); pintar();
   $('vmsg').textContent = (ok.length ? `Llené ${ok.length}: ${ok.join(' · ')}.` : 'No reconocí ningún producto.') + (no.length ? ` No reconocí: «${no.join('», «')}» (agrégalo abajo con «Agregar otro producto»).` : '');
@@ -262,6 +312,17 @@ const PASOS = IOS ? [
   'Toca el candado junto a la dirección › <b>Micrófono</b> › <b>Permitir</b>, y recarga la página.'
 ];
 $('pasos').innerHTML = '<ol>' + PASOS.map(p => `<li>${p}</li>`).join('') + '</ol><p>Siempre funciona también: toca el cuadro, usa el <b>micrófono del teclado</b> y luego «Llenar la lista».</p>';
+$('wab').addEventListener('click', async () => {
+  const t = texto(); if (!t) { aviso('Primero escribe al menos una cantidad.'); return; }
+  if (ANDROID) { location.href = 'intent://send?text=' + encodeURIComponent(t) + '#Intent;scheme=whatsapp;package=com.whatsapp.w4b;end'; return; }
+  if (navigator.share) {
+    try { await navigator.share({text: t}); aviso('En la lista de apps escoge WhatsApp Business.'); }
+    catch(e){ if (e.name !== 'AbortError') aviso('No se pudo abrir; usa «Copiar texto» y pégalo en WhatsApp Business.'); }
+    return;
+  }
+  try { await navigator.clipboard.writeText(t); aviso('Texto copiado: pégalo en WhatsApp Business.'); }
+  catch(e){ aviso('Usa «Copiar texto» y pégalo en WhatsApp Business.'); }
+});
 $('permiso').addEventListener('click', async () => {
   if (!navigator.mediaDevices?.getUserMedia){ $('vmsg').textContent = 'Este navegador no deja pedir el permiso desde la página; sigue los pasos de arriba.'; return; }
   try {
