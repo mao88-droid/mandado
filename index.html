@@ -204,14 +204,42 @@ function buscar(trozo){
   let despues = t.slice(mejor.fin).replace(/^\s*de\s+/,'').trim();
   return {n: mejor.n, q: antes || despues || '1'};
 }
-function llenarVoz(){
-  const txt = $('dicta').value;
-  const trozos = txt.split(/[,;\n]+|\.(?!\d)|\s+y\s+(?!medio)|\s+también\s+|\s+tambien\s+/i).map(s => s.trim()).filter(Boolean);
-  const ok = [], no = [];
-  for (const tr of trozos){
-    const r = buscar(tr);
-    if (r){ st.cant[r.n] = r.q; ok.push(`${r.n}: ${r.q}`); } else no.push(tr);
+// Encuentra todos los productos dichos en un texto, sin necesidad de comas.
+function hallar(t){
+  const cands = [];
+  for (const n of grupos().flatMap(g => g[1])){
+    const k = nor(n).replace(/[^a-z0-9 ]/g,'');
+    const pats = [[k, k.length]];
+    const p = k.split(' ')[0];
+    if (k.includes(' ') && p.length >= 3) pats.push([p, p.length - 1000]);
+    for (const [pat, score] of pats){
+      const re = new RegExp('(^|[^a-z])(' + pat.replace(/ /g,'\\s+') + '(?:s|es)?)(?![a-z])', 'g');
+      let m; while ((m = re.exec(t))){ const i = m.index + m[1].length; cands.push({n, i, fin: i + m[2].length, score}); }
+    }
   }
+  cands.sort((a,b) => b.score - a.score || a.i - b.i);
+  const ok = [];
+  for (const c of cands) if (!ok.some(o => c.i < o.fin && o.i < c.fin) && !ok.some(o => o.n === c.n)) ok.push(c);
+  return ok.sort((a,b) => a.i - b.i);
+}
+const limpiaQ2 = s => s.replace(/^[\s,.;:]*(?:(?:y|e|tambien|ademas)\s+)*/,'').replace(/(?:\s+(?:de|del|de la|de los|y|e|tambien))+[\s,.;:]*$/,'').replace(/[\s,.;:]+$/,'').trim();
+function leer(txt){
+  const t = nor(txt).replace(/[¿?¡!]/g,' ');
+  const hs = hallar(t);
+  if (!hs.length) return {ok: [], resto: t.trim()};
+  const antesDelPrimero = limpiaQ2(t.slice(0, hs[0].i));
+  const productoPrimero = !antesDelPrimero;
+  return {ok: hs.map((h, j) => {
+    let q;
+    if (productoPrimero) q = limpiaQ2(t.slice(h.fin, j + 1 < hs.length ? hs[j+1].i : t.length)).replace(/^de\s+/,'');
+    else q = limpiaQ2(t.slice(j ? hs[j-1].fin : 0, h.i));
+    return {n: h.n, q: q || '1'};
+  }), resto: ''};
+}
+function llenarVoz(){
+  const r = leer($('dicta').value);
+  const ok = [], no = r.resto ? [r.resto] : [];
+  for (const x of r.ok){ st.cant[x.n] = x.q; ok.push(`${x.n}: ${x.q}`); }
   guardar(); pintar();
   $('vmsg').textContent = (ok.length ? `Llené ${ok.length}: ${ok.join(' · ')}.` : 'No reconocí ningún producto.') + (no.length ? ` No reconocí: «${no.join('», «')}» (agrégalo abajo con «Agregar otro producto»).` : '');
   if (ok.length) $('dicta').value = '';
@@ -251,7 +279,7 @@ $('hablar').addEventListener('click', () => {
   try {
     const base = $('dicta').value.trim();
     let final = '', oido = false;
-    rec = new SR(); rec.lang = 'es-MX'; rec.interimResults = true; rec.continuous = true;
+    rec = new SR(); rec.lang = 'es-MX'; rec.interimResults = true; rec.continuous = !IOS;
     rec.onresult = e => {
       let parcial = ''; final = '';
       for (const r of e.results) { if (r.isFinal) final += r[0].transcript + ' '; else parcial += r[0].transcript + ' '; }
