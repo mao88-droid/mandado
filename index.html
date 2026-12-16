@@ -49,6 +49,11 @@ footer div{display:flex;gap:10px;flex-wrap:wrap}
 @keyframes pul{50%{opacity:.6}}
 @media(prefers-reduced-motion:reduce){#hablar.on{animation:none;outline:3px solid var(--acc)}}
 #vmsg{margin:8px 0 0;font-size:14px;color:var(--mut)}
+#ayuda{margin-top:8px;font-size:15px}
+#ayuda summary{cursor:pointer;color:var(--band);font-weight:600;min-height:44px;display:flex;align-items:center}
+:root[data-theme=dark] #ayuda summary{color:#7fd19f}
+#ayuda ol{margin:6px 0 10px;padding-left:22px}
+#permiso{min-height:44px;border-radius:12px;border:1.5px solid var(--band);background:var(--bg);color:var(--ink);font:600 15px Inter,sans-serif;padding:0 14px;cursor:pointer}
 .x{background:none;border:0;color:var(--acc);font-size:14px;cursor:pointer;padding:0 0 0 6px}
 </style>
 </head>
@@ -66,6 +71,8 @@ footer div{display:flex;gap:10px;flex-wrap:wrap}
 <textarea id="dicta" rows="3" placeholder="dos kilos de papa, un litro de leche, 30 tortillas"></textarea>
 <div class="vb"><button type="button" id="hablar">Hablar</button><button type="button" id="llenar">Llenar la lista</button></div>
 <p id="vmsg" aria-live="polite"></p>
+<details id="ayuda"><summary>¿No funciona el micrófono? Cómo darle permiso en este teléfono</summary><div id="pasos"></div>
+<button type="button" id="permiso">Pedir permiso del micrófono</button></details>
 </div></section>
 <main id="list"></main>
 <footer><div>
@@ -210,6 +217,32 @@ function llenarVoz(){
   if (ok.length) $('dicta').value = '';
 }
 $('llenar').addEventListener('click', llenarVoz);
+const ua = navigator.userAgent;
+const IOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+const ANDROID = /Android/.test(ua);
+const PASOS = IOS ? [
+  'En la barra de dirección de Safari toca «aA» › <b>Ajustes del sitio web</b> › <b>Micrófono</b> › <b>Permitir</b>.',
+  'Si no aparece: <b>Ajustes</b> del iPhone › <b>Apps</b> › <b>Safari</b> › <b>Micrófono</b> › <b>Permitir</b>.',
+  'El botón «Hablar» usa el dictado de Apple: <b>Ajustes</b> › <b>General</b> › <b>Teclado</b> › activa <b>Dictado</b>.',
+  'Vuelve a esta página, recárgala y toca «Hablar»; cuando pregunte, toca <b>Permitir</b>.'
+] : ANDROID ? [
+  'Abre esta página en <b>Chrome</b> (si se abrió dentro de WhatsApp, toca ⋮ › «Abrir en Chrome»).',
+  'Toca el ícono a la izquierda de la dirección › <b>Permisos</b> (o «Configuración del sitio») › <b>Micrófono</b> › <b>Permitir</b>.',
+  'Si sigue bloqueado: <b>Ajustes</b> del teléfono › <b>Aplicaciones</b> › <b>Chrome</b> › <b>Permisos</b> › <b>Micrófono</b> › <b>Permitir</b>.',
+  'Recarga la página y toca «Hablar»; cuando pregunte, toca <b>Permitir</b>.'
+] : [
+  'Toca el candado junto a la dirección › <b>Micrófono</b> › <b>Permitir</b>, y recarga la página.'
+];
+$('pasos').innerHTML = '<ol>' + PASOS.map(p => `<li>${p}</li>`).join('') + '</ol><p>Siempre funciona también: toca el cuadro, usa el <b>micrófono del teclado</b> y luego «Llenar la lista».</p>';
+$('permiso').addEventListener('click', async () => {
+  if (!navigator.mediaDevices?.getUserMedia){ $('vmsg').textContent = 'Este navegador no deja pedir el permiso desde la página; sigue los pasos de arriba.'; return; }
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({audio:true});
+    s.getTracks().forEach(t => t.stop());
+    $('vmsg').textContent = 'Micrófono permitido. Ahora toca «Hablar».';
+    $('ayuda').open = false;
+  } catch(e){ $('vmsg').textContent = 'El teléfono no dio el permiso. Sigue los pasos de arriba para activarlo.'; }
+});
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
 $('hablar').addEventListener('click', () => {
@@ -234,7 +267,11 @@ $('hablar').addEventListener('click', () => {
       'network': 'No hubo conexión con el servicio de voz. Revisa internet o usa el micrófono del teclado.',
       'language-not-supported': 'El teléfono no reconoce español aquí. Usa el micrófono del teclado.'
     };
-    rec.onerror = e => { if (e.error === 'aborted') return; $('vmsg').textContent = (MSG[e.error] || 'No funcionó la voz') + ` (código: ${e.error})`; };
+    rec.onerror = e => {
+      if (e.error === 'aborted') return;
+      $('vmsg').textContent = (MSG[e.error] || 'No funcionó la voz') + ` (código: ${e.error})`;
+      if (/not-allowed|audio-capture|service-not-allowed/.test(e.error)) $('ayuda').open = true;
+    };
     rec.onend = () => {
       rec = null; $('hablar').classList.remove('on'); $('hablar').textContent = 'Hablar';
       if (oido && $('dicta').value.trim()) llenarVoz();
