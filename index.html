@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lista del mandado</title>
+<meta name="claude:search" content="Lista del mandado de frutas, verduras, hierbas y semillas donde sólo se escribe la cantidad de cada producto. Al terminar, un botón arma el mensaje con lo que lleva cantidad y lo manda por WhatsApp o lo copia. Parecido a una lista de súper o lista de compras.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1a13);--ink:light-dark(#13201a,#e9f2ec);--band:light-dark(#1f5e3b,#16432a);--soft:light-dark(#eef6f0,#18261d);--line:light-dark(#d8e6dc,#2a3d31);--acc:#e2452f;--mut:light-dark(#5b6d62,#9fb3a6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--band);color:#fff;padding:22px 16px 18px}
+header div,main,footer div{max-width:760px;margin:0 auto}
+h1{font:700 clamp(32px,7vw,46px)/1.05 Rubik,system-ui,sans-serif;margin:0 0 6px}
+header p{margin:0;opacity:.9}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 16px}
+.bar div{max-width:760px;margin:0 auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+input{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#q{flex:1 1 200px}
+.cnt{font-weight:600;color:var(--mut)}
+main{padding:8px 16px 140px}
+h2{font:700 22px/1.2 Rubik,system-ui,sans-serif;margin:26px 0 8px;color:var(--band)}
+:root[data-theme=dark] h2{color:#7fd19f}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) h2{color:#7fd19f}}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.row label{font-size:17px}
+.row.on label{font-weight:600}
+.row.on input{border-color:var(--band);background:var(--soft)}
+.row input{width:100%}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--band);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+footer div{display:flex;gap:10px;flex-wrap:wrap}
+.btn{flex:1 1 150px;display:inline-flex;align-items:center;justify-content:center;min-height:48px;border-radius:12px;border:0;font:600 16px Inter,system-ui,sans-serif;text-decoration:none;cursor:pointer}
+.wa{background:#fff;color:#13201a}
+.sec{background:transparent;color:#fff;border:1.5px solid rgba(255,255,255,.6)}
+.msg{color:#fff;width:100%;font-size:14px;min-height:1.2em;margin:0}
+.add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin-top:22px}
+.add button{background:var(--soft);color:var(--ink);border:1.5px solid var(--line);border-radius:10px;padding:0 16px;font:600 16px Inter,sans-serif;min-height:44px;cursor:pointer}
+.x{background:none;border:0;color:var(--acc);font-size:14px;cursor:pointer;padding:0 0 0 6px}
+</style>
+</head>
+<body>
+<header><div>
+<h1>Lista del mandado</h1>
+<p>Escribe sólo la cantidad de lo que haga falta (por ejemplo 1 kg, 500 g, 3 pzas). Lo que quede vacío no se manda.</p>
+</div></header>
+<div class="bar"><div>
+<input id="q" type="search" placeholder="Buscar producto" aria-label="Buscar producto">
+<span class="cnt" id="cnt">0 con cantidad</span>
+</div></div>
+<main id="list"></main>
+<footer><div>
+<a class="btn wa" id="wa" href="https://wa.me/" target="_blank" rel="noopener">Mandar por WhatsApp</a>
+<button class="btn sec" id="copy" type="button">Copiar texto</button>
+<button class="btn sec" id="clear" type="button">Borrar cantidades</button>
+<p class="msg" id="msg" aria-live="polite"></p>
+</div></footer>
+<script>
+{
+const GRUPOS = [
+  ['Frutas', ['Guayaba','Mandarina','Fresas','Zarzamora','Frambuesa','Uva verde sin semilla','Mango ataulfo','Durazno','Plátano','Plátano macho','Kiwi','Manzana','Naranja','Piña','Limón agrio','Aguacate']],
+  ['Verduras', ['Jitomate','Tomate','Lechuga','Espinaca','Zanahoria','Pepino','Col blanca','Col morada','Elotes','Pimiento naranja','Pimiento rojo','Calabacita','Champiñones','Papa','Papitas cambray','Poro','Coliflor','Brócoli','Poblano','Serrano','Cebolla blanca','Cebolla morada','Cebolla de cambray','Cebollín','Ajo','Rábano','Apio','Jengibre','Germinados de soya']],
+  ['Hierbas', ['Cilantro','Perejil','Hinojo']],
+  ['Semillas y especias', ['Chía','Quinoa','Cacahuate','Pimienta blanca']]
+];
+const KEY = 'mandado-v1';
+let st = {cant:{}, extra:[]};
+const $ = i => document.getElementById(i);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const slug = s => 'p-' + s.normalize('NFD').replace(/[^\w]/g,'').toLowerCase();
+
+function guardar(){ try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){} }
+function grupos(){ return st.extra.length ? [...GRUPOS, ['Otros', st.extra]] : GRUPOS; }
+
+function pintar(){
+  $('list').innerHTML = grupos().map(([g, items]) =>
+    `<section data-g="${esc(g)}"><h2>${esc(g)}</h2>` +
+    items.map(n => `<div class="row" data-n="${esc(n.toLowerCase())}"><label for="${slug(n)}">${esc(n)}${g==='Otros'?` <button class="x" type="button" data-del="${esc(n)}" aria-label="Quitar ${esc(n)}">quitar</button>`:''}</label><input id="${slug(n)}" data-item="${esc(n)}" autocomplete="off" placeholder="cantidad"></div>`).join('') +
+    `</section>`).join('') +
+    `<form class="add" id="addf"><input id="nuevo" placeholder="Agregar otro producto" aria-label="Agregar otro producto"><button type="submit">Agregar</button></form>`;
+  document.querySelectorAll('[data-item]').forEach(i => { i.value = st.cant[i.dataset.item] || ''; });
+  filtrar(); actualizar();
+}
+
+function texto(){
+  const lineas = [];
+  for (const [g, items] of grupos()){
+    const con = items.filter(n => (st.cant[n]||'').trim());
+    if (!con.length) continue;
+    lineas.push(`*${g}*`);
+    con.forEach(n => lineas.push(`- ${n}: ${st.cant[n].trim()}`));
+    lineas.push('');
+  }
+  return lineas.length ? '*Lista del mandado*\n\n' + lineas.join('\n').trim() : '';
+}
+
+function actualizar(){
+  let n = 0;
+  document.querySelectorAll('[data-item]').forEach(i => {
+    const on = !!i.value.trim(); if (on) n++;
+    i.closest('.row').classList.toggle('on', on);
+  });
+  $('cnt').textContent = `${n} con cantidad`;
+  const t = texto();
+  $('wa').href = 'https://wa.me/?text=' + encodeURIComponent(t);
+}
+
+function filtrar(){
+  const q = $('q').value.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+  document.querySelectorAll('section').forEach(s => {
+    let vis = 0;
+    s.querySelectorAll('.row').forEach(r => {
+      const ok = !q || r.dataset.n.normalize('NFD').replace(/[̀-ͯ]/g,'').includes(q);
+      r.style.display = ok ? '' : 'none'; if (ok) vis++;
+    });
+    s.style.display = vis ? '' : 'none';
+  });
+}
+
+function aviso(m){ $('msg').textContent = m; clearTimeout(aviso.t); aviso.t = setTimeout(() => $('msg').textContent = '', 3000); }
+
+$('list').addEventListener('input', e => {
+  const i = e.target; if (!i.dataset.item) return;
+  st.cant[i.dataset.item] = i.value; guardar(); actualizar();
+});
+$('list').addEventListener('submit', e => {
+  e.preventDefault();
+  const n = $('nuevo').value.trim(); if (!n) return;
+  const todos = grupos().flatMap(g => g[1]).map(x => x.toLowerCase());
+  if (todos.includes(n.toLowerCase())) { aviso('Ese producto ya está en la lista.'); return; }
+  st.extra.push(n); guardar(); pintar();
+  const el = $(slug(n)); if (el) el.focus();
+});
+$('list').addEventListener('click', e => {
+  const d = e.target.dataset.del; if (!d) return;
+  st.extra = st.extra.filter(x => x !== d); delete st.cant[d]; guardar(); pintar();
+});
+$('q').addEventListener('input', filtrar);
+$('wa').addEventListener('click', e => { if (!texto()) { e.preventDefault(); aviso('Primero escribe al menos una cantidad.'); } });
+$('copy').addEventListener('click', async () => {
+  const t = texto(); if (!t) { aviso('Primero escribe al menos una cantidad.'); return; }
+  try { await navigator.clipboard.writeText(t); aviso('Texto copiado. Pégalo en WhatsApp.'); }
+  catch(e){ aviso('No se pudo copiar; usa el botón de WhatsApp.'); }
+});
+let respaldo = null;
+$('clear').addEventListener('click', () => {
+  if ($('clear').dataset.ok !== '1') { $('clear').dataset.ok = '1'; $('clear').textContent = '¿Seguro? Toca otra vez'; setTimeout(() => { $('clear').dataset.ok=''; $('clear').textContent='Borrar cantidades'; }, 3000); return; }
+  respaldo = {...st.cant}; st.cant = {}; guardar(); pintar();
+  $('clear').dataset.ok=''; $('clear').textContent='Borrar cantidades';
+  $('msg').innerHTML = 'Cantidades borradas. <button class="x" id="undo" type="button" style="color:#fff;text-decoration:underline">Deshacer</button>';
+  $('undo').addEventListener('click', () => { st.cant = respaldo; guardar(); pintar(); $('msg').textContent=''; });
+});
+
+function start(d){
+  try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.cant) st = {cant:s.cant, extra:s.extra||[]}; } catch(e){}
+  if (d && d.cant) st = {cant:d.cant, extra:d.extra||[]};
+  pintar();
+}
+window.claude?.hot?.snapshot(() => st);
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
